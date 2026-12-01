@@ -7,7 +7,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Implement every change (fix, improvement, feature, etc.) on a new branch created from an up-to-date `main` — never commit directly to `main`.
 - Each change gets its own branch and its own PR — always open a PR.
 - A PR must not be merged until CI passes successfully.
-- Never add Claude/Anthropic attribution: no `Co-Authored-By` trailer in commits and no "Generated with Claude Code" line in PR descriptions.
 
 ## Project Overview
 
@@ -17,75 +16,12 @@ Built with [WXT](https://wxt.dev) — a single-package setup with no monorepo.
 
 ## Development Commands
 
-```bash
-pnpm install               # Install dependencies (also runs wxt prepare)
-
-pnpm run dev               # Build Chrome extension in development mode with watch
-pnpm run dev:firefox       # Build for Firefox with watch
-
-pnpm run build             # Build for Chrome (production)
-pnpm run build:firefox     # Build for Firefox (production)
-pnpm run zip               # Build and create a zip file for Chrome
-pnpm run zip:firefox       # Build and create a zip file for Firefox
-
-pnpm run test              # Run unit tests with Vitest
-pnpm run type-check        # Run TypeScript type checking
-pnpm run lint              # Run ESLint on src/
-pnpm run format            # Format src/ with Prettier
-pnpm run format:check      # Check Prettier formatting (run in CI)
-```
+Scripts are in `package.json`. Chrome: `pnpm run dev` / `build` / `zip`; Firefox: the `:firefox` variants.
+Checks: `test`, `type-check`, `lint`, `format:check`.
 
 ## Architecture
 
-### Project Structure
-
-```
-src/
-  entrypoints/
-    background.ts          # Toolbar badge/title, storage-write queue, toggle-tracking + resume-last-video commands
-    content.ts              # Content script entry point (defineContentScript)
-    content/
-      videoUtils.ts         # saveProgress / loadProgress
-      videoUtils.test.ts
-      resumeNotice.ts       # In-player "Resumed at … · Start over" notice
-      resumeNotice.test.ts
-      youtubeUtils.ts       # getVideoId / getVideoElement / getVideoTitle
-      youtubeUtils.test.ts
-    popup/
-      index.html
-      main.tsx              # React root
-      App.tsx               # Popup UI: tracking toggle + tracked video list
-      App.css               # Tailwind CSS import + popup styles
-    options/
-      index.html
-      main.tsx              # React root
-      App.tsx               # Options page: full video list, export/import, clear all
-      App.css
-  hooks/
-    useVideoStorage.ts     # React hook for live storage updates (used by popup + options)
-    useUndo.ts             # Undo for removals (used by popup + options)
-    useUndo.test.tsx
-    useIgnoredVideos.ts    # React hook for the don't-track list (options page)
-    index.ts
-  storage/
-    videoStorage.ts         # videoStorageItem, trackingEnabledItem, ignoredVideosItem (WXT storage) + helpers
-    videoStorage.test.ts
-    index.ts                # Barrel re-exported as `@/storage`
-  utils.ts                  # formatTime / timeAgo
-  utils.test.ts
-  test/
-    setup.ts                # Vitest global setup (suppresses console.warn)
-    content.test.ts         # Content script tests (see Testing)
-    background.test.ts      # Background script tests
-public/
-  icon.svg
-  icon-16.png
-  icon-48.png
-  icon-128.png
-wxt.config.ts               # WXT config: srcDir, React module, Tailwind, manifest (incl. keyboard commands)
-tsconfig.json               # Extends .wxt/tsconfig.json after wxt prepare
-```
-
+Source lives in `src/` (`entrypoints/`, `hooks/`, `storage/`); tests sit next to their files.
 Build outputs go to `.output/chrome-mv3/` and `.output/firefox-mv2/`.
 
 ### Video Tracking Flow
@@ -148,12 +84,8 @@ Build outputs go to `.output/chrome-mv3/` and `.output/firefox-mv2/`.
 
 ### Code Quality
 
-- **ESLint** (`eslint.config.mjs`) — flat config with `typescript-eslint`, `eslint-plugin-react`, `eslint-plugin-react-hooks`, and `eslint-config-prettier`; `pnpm run lint` uses `--max-warnings=0`, so warnings fail CI
-- **Prettier** (`.prettierrc`, with `prettier-plugin-tailwindcss`) — `pnpm run format` / `format:check`; CI runs the check
-- **lint-staged** — before each commit runs Prettier + ESLint on staged `src/**/*.{ts,tsx}` and Prettier on `src/**/*.{css,html}`
-- **husky** — git hooks: `pre-commit` runs lint-staged, `commit-msg` runs commitlint
-- **commitlint** (`commitlint.config.js`) — enforces Conventional Commits format: `type(scope): description`, locally on commits and in CI on PR titles (squash merges use the title as the commit on `main`)
-  - Valid types: `feat`, `fix`, `chore`, `docs`, `style`, `refactor`, `test`, `ci`, etc.
+- `pnpm run lint` uses `--max-warnings=0`, so warnings fail CI.
+- husky: `pre-commit` runs lint-staged, `commit-msg` runs commitlint (also run in CI on PR titles).
 
 ### Testing
 
@@ -167,26 +99,13 @@ Build outputs go to `.output/chrome-mv3/` and `.output/firefox-mv2/`.
 
 ### CI
 
-GitHub Actions runs on pushes to `main` (except docs-only changes: `**/*.md`, `LICENSE`, `.gitignore`) and on all pull requests, including title edits (`.github/workflows/ci.yml`):
-1. PR title lint (commitlint), on pull requests only
-2. `pnpm run test`
-3. `pnpm run type-check`
-4. `pnpm run lint`
-5. `pnpm run format:check`
-6. `pnpm run zip` (Chrome build + zip)
-7. `pnpm run zip:firefox` (Firefox build + zip, plus the sources zip)
+`.github/workflows/ci.yml` runs on pushes to `main` (except docs-only changes) and on all PRs, including title edits.
 
 The job ("Type check & build") is a required status check on `main` via a repository ruleset, which also requires a PR for every change (admins can bypass only through a PR), so PRs — including Dependabot auto-merges — can't merge until it passes.
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`: it checks the tag matches `package.json`'s `version` and that the commit is on `main`, runs `test` + `type-check`, then `zip` + `zip:firefox`, and publishes a GitHub release with the zips (re-runnable: an existing release gets its assets replaced).
 
 ## Development Notes
-
-### Working with Content Scripts
-- Content scripts have access to the page DOM but run in an isolated JavaScript context
-- The main entry point is `src/entrypoints/content.ts` using `defineContentScript` (WXT auto-import)
-- DOM helpers are in `src/entrypoints/content/youtubeUtils.ts`
-- Storage helpers are in `src/entrypoints/content/videoUtils.ts`
 
 ### Working with Storage
 - Import from `@/storage` (barrel over `src/storage/videoStorage.ts`)
@@ -196,16 +115,7 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`: it checks the tag match
 - `ignoredVideosItem` is written directly (via `ignoredVideos`), not through the queue — fine while only popup/options clicks change it
 - Storage operations are async and return Promises
 
-### Popup vs Options
-- Popup (`src/entrypoints/popup/`) is the quick-glance view: the 10 most recent videos, tracking toggle, link to options
-- Options page (`src/entrypoints/options/`) is the full management view: all videos, export/import, clear all, the don't-track list
-- Both share `useVideoStorage` and `useUndo` from `src/hooks/`; `useUndo` keeps the last removal (single delete or Clear all) in memory for 5s and restores it via `videoStorage.import`
-
-### Multi-Browser Support
-- Chrome builds target MV3, Firefox targets MV2 — WXT handles this automatically
-- Test both browsers using `pnpm run dev` vs `pnpm run dev:firefox`
-- Build outputs are in `.output/chrome-mv3/` and `.output/firefox-mv2/`
+`useUndo` keeps the last removal (single delete or Clear all) in memory for 5s and restores it via `videoStorage.import`.
 
 ### Hot Module Replacement
-- Development mode includes HMR for the popup (changes reflect immediately)
 - Changes to content scripts require manually reloading the extension in the browser
