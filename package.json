@@ -9,7 +9,7 @@
     "url": "https://github.com/franverona/youtube-tracker.git"
   },
   "type": "module",
-  "packageManager": "pnpm@11.22.0",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
